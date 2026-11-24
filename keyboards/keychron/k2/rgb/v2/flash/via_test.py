@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Talks VIA's raw HID protocol to the K2 (3434:fe02) to check it without a browser.
+"""Talks VIA's raw HID protocol to the K2 (3434:fe02, or 05ac:024f with APPLE_FN_ENABLE's Apple IDs)
+to check it without a browser.
 
     via_test.py check <elf>         protocol, layers, RGB values, keymap == the image's defaults
     via_test.py get <layer> <row> <col>
@@ -16,17 +17,23 @@ import sys
 
 import hid
 
-VID, PID = 0x3434, 0xFE02
+# QMK's IDs, and Apple's that a keymap with APPLE_FN_ENABLE can take (readme.md).
+# Stock firmware has no VIA interface, so it is never picked.
+IDS = ((0x3434, 0xFE02), (0x05AC, 0x024F))
 ROWS, COLS, LAYERS = 6, 16, 4
 
 
+def via_interfaces():
+    """hidapi's entries for the K2's VIA interface."""
+    return [d for ids in IDS for d in hid.enumerate(*ids) if d["usage_page"] == 0xFF60 and d["usage"] == 0x61]
+
+
 def open_via():
-    for d in hid.enumerate(VID, PID):
-        if d["usage_page"] == 0xFF60 and d["usage"] == 0x61:
-            h = hid.device()
-            h.open_path(d["path"])
-            return h
-    sys.exit("no VIA interface (3434:fe02, usage page 0xFF60) found")
+    for d in via_interfaces():
+        h = hid.device()
+        h.open_path(d["path"])
+        return h
+    sys.exit("no VIA interface (3434:fe02 or 05ac:024f, usage page 0xFF60) found")
 
 
 def cmd(h, *data):

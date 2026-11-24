@@ -24,9 +24,14 @@ def image(p):
         return None, str(e)
 for n, want in [("keychron_k2_rgb_v2_ansi_default.bin", (0x3434, 0xFE02)), ("keychron_k2_rgb_v2_ansi_default_via.bin", (0x3434, 0xFE02)),
                 ("keychron_k2_rgb_v2_iso_default.bin", (0x3434, 0xFE03)), ("keychron_k2_rgb_v2_iso_default_via.bin", (0x3434, 0xFE03))]:
-    ids, err = image(root / n); expect(f"QMK image {n} accepted as {want}", ids == want)
+    ids, err = image(root / n); expect(f"QMK image {n} accepted as {want}", ids == (want, "QMK"))
 for n, want in [("Keychron_K2_RGB_Rev2_ANSI_v1.04_240B.bin", (0x05AC, 0x024F)), ("Keychron_K2_RGB_Rev2_ISO_v1.05_240B.bin", (0x05AC, 0x0250))]:
-    ids, err = image(stock / n); expect(f"stock image {n} accepted", ids == want)
+    ids, err = image(stock / n); expect(f"stock image {n} accepted", ids == (want, "stock"))
+# A QMK image on Apple's IDs (APPLE_FN_ENABLE): default_via with its device descriptor's IDs swapped.
+qmk = (root / "keychron_k2_rgb_v2_ansi_default_via.bin").read_bytes()
+apple = pathlib.Path(tempfile.mkdtemp()) / "apple_ids.bin"
+apple.write_bytes(qmk.replace(b"\x34\x34\x02\xfe", b"\xac\x05\x4f\x02", 1))
+ids, err = image(apple); expect("QMK image on Apple's IDs accepted as QMK, ANSI", ids == ((0x05AC, 0x024F), "QMK"))
 for n in ["Keychron_K2_RGB_Rev1_ANSI_v1.62_240B.bin", "Keychron_K2_RGB_Rev1_ISO_v1.03_240B.bin"]:
     ids, err = image(stock / n); expect(f"K2 v1 image {n} refused ({err})", ids is None and "version 1" in err)
 for p in [root / "keychron_k8_rgb_ansi_ansi_via.bin", stock / "Keychron_K8_RGB_ANSI_v1.06_240B.bin"]:
@@ -41,6 +46,9 @@ expect("stock K2 v1 'Keytron' refused", fk.check_model(S, ("Keytron", "Keychron 
 expect("stock K2 v1 'USB DEVICE' refused", fk.check_model(S, ("USB Keychron K2", "USB DEVICE")) is not None)
 expect("unreadable strings refused", fk.check_model(S, (None, None)) is not None)
 expect("QMK K2 accepted", fk.check_model((0x3434, 0xFE02), (None, None)) is None)
+expect("QMK K2 on Apple's IDs accepted", fk.check_model(S, ("Keychron", "Keychron K2v2 RGB ANSI")) is None)
+expect("QMK K2 on Apple's IDs flashed as QMK", fk.firmware(S, "Keychron K2v2 RGB ANSI") == "QMK")
+expect("stock K2 flashed as stock", fk.firmware(S, "Keychron K2") == "stock" and fk.firmware(S, None) == "stock")
 expect("bootloader accepted", fk.check_model(fk.BOOTLOADER, (None, None)) is None)
 # find_keyboard
 expect("finds the one keyboard", fk.find_keyboard({S: ("Keychron", "Keychron K2"), (1, 2): (None, None)}) == S)

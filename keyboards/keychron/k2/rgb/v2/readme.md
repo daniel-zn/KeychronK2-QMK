@@ -42,6 +42,7 @@ already run Keychron's own QMK: remap those in the Keychron Launcher.
 | Backlight | Keychron's effects | QMK's effects (about 40), set from VIA's Lighting tab; changes are saved a little later, see [Use it](#6-use-it) |
 | Caps Lock light | Yes | Yes, also over Bluetooth |
 | Caps Lock on a Mac | Not measured | Every tap counts: macOS ignores Caps Lock presses shorter than about 80 ms, so the firmware holds a quick tap for 100 ms (`K2_CAPS_MIN_HOLD`) |
+| Apple fn (Globe) key | — | Off by default; a keymap can make its Fn key also send a Mac's fn key, USB IDs then Apple's as on stock, see [Apple's fn key](#apples-fn-globe-key) |
 | Bootloader | — | Fn+Esc (the keyboard stops until replugged if pressed by accident), and with a VIA image on request over USB, which `flash_k2.py` uses: Fn+Esc can be remapped |
 
 SonixQMK alone loses Bluetooth on the K2 (it has no Bluetooth driver set up
@@ -73,7 +74,8 @@ What remains different from stock, all small:
 | Builds | ANSI and ISO, `default` and `default_via`; no warnings; `qmk lint` passes |
 | Fits | VIA images use flash up to 0xE864 of 0xF7C0 (settings area above; Arm's macOS GCC 13.2.1 build), 200–216 bytes RAM free; the release script requires 128 |
 | Emulator tests | 61 checks pass, 0 fail, 1 known issue (the Caps Lock one above), see [Tests](#8-tests). Run on b2e5b43e34, before the lighting, Caps Lock and USB-bootloader changes in `v2.c`; not rerun since |
-| Flash script checks | Refuses K8 images, K2 v1 images, junk, layout mismatches, a stock keyboard that is not a K2 v2; asks for the bootloader over USB and falls back to Fn+Esc (24 checks in `flash/test_flash_k2.py`) |
+| Flash script checks | Refuses K8 images, K2 v1 images, junk, layout mismatches, a stock keyboard that is not a K2 v2; tells this firmware on Apple's USB IDs from stock; asks for the bootloader over USB and falls back to Fn+Esc (28 checks in `flash/test_flash_k2.py`) |
+| Apple fn key | `APPLE_FN_ENABLE` builds (`release/build_all.sh` compiles it, not released); on a Mac: see below |
 | Reproducible | A rebuild with the same compiler on the same day gives byte-identical images (VIA images hold a magic from the build date). Arm's macOS build of GCC 13.2.1 makes images about 450 bytes smaller than the Linux one, with the same free RAM |
 
 **On a real K2** (ANSI, stock firmware v1.07, Mac mini and MacBook, 2026-10-25). From the reflash with no key press on, the checks ran with a userspace keymap built on this repository's `v2.c` rather than the `default_via` image:
@@ -101,6 +103,7 @@ What remains different from stock, all small:
 | Fn+1/2/3 profile switching, Cable → BT → Cable | Not tried |
 | Backlight off after 5 min, deep sleep after 10 min, wake keystroke | Not tried |
 | Caps Lock light over Bluetooth | Not tried |
+| Apple fn key (`APPLE_FN_ENABLE`, Apple's USB IDs) seen by macOS, USB and Bluetooth | Not tried yet |
 | Back to stock | Not tried (and only v1.04 exists to go back to; see [Back to stock](#7-back-to-stock)) |
 
 It cannot brick the keyboard: the SN32F248B's bootloader is in ROM, so
@@ -229,6 +232,48 @@ own Lighting menu then names the wrong ones: give VIA a copy of
 1 solid colour, then the enabled ones in the order of
 `quantum/rgb_matrix/animations/rgb_matrix_effects.inc`).
 
+### Apple's fn (Globe) key
+
+QMK's Fn is a layer key: the computer never sees it. A Mac laptop's fn
+(Globe) key is sent, so macOS can use it (Globe shortcuts, the action set in
+System Settings → Keyboard for pressing it, fn+Delete as forward delete). With
+
+    APPLE_FN_ENABLE = yes          # the keymap's rules.mk
+
+the keyboard report's reserved byte becomes Apple's fn (usage page 0xFF
+"AppleVendor Top Case", usage 0x03 "KeyboardFn", as Apple's keyboards send
+it), and `k2_apple_fn(bool)` from `v2.h` holds or lets it go: over USB in
+that byte, over Bluetooth as the module's own fn report (`iton_bt_send_fn`).
+The keymap decides when, for example from `process_record_user` on its Fn
+key. Off, the image is unchanged.
+
+macOS reads that byte only from a keyboard with Apple's USB vendor and
+product IDs (an Apple keyboard with an fn key); with others it is ignored
+unless a driver such as Karabiner-Elements is installed. So a keymap that
+uses it also takes the IDs the stock firmware had, in its `config.h`:
+
+    #undef VENDOR_ID
+    #define VENDOR_ID 0x05AC
+    #undef PRODUCT_ID
+    #define PRODUCT_ID 0x024F      // ISO: 0x0250
+
+and its VIA definition says the same (`vendorId`, `productId`). What that changes:
+
+* macOS treats the keyboard as an Apple keyboard: F1-F12 sent without fn
+  become its media keys (unless "Use F1, F2, etc. keys as standard function
+  keys" is on), so F keys meant as F keys need fn held with them (the default
+  keymaps send F1-F12 on the Fn layer, where fn is held anyway); fn+arrows
+  give Page Up/Down, Home, End
+* Tapping Fn alone does what System Settings says for the Globe key, also
+  after Fn+ a key the keyboard handles itself (lighting, Bluetooth), since
+  the computer sees only fn
+* `flash_k2.py`, `via_test.py` and `save_test.py` find it there (told from
+  stock by the USB product name, "Keychron K2v2 RGB ANSI")
+* It rides in the 6-key report: with NKRO turned on (off by default) it is
+  not sent over USB
+* QMK keeps this out of its own code because the IDs are Apple's: use it
+  for your own keyboard
+
 ## 7. Back to stock
 
     keyboards/keychron/k2/rgb/v2/flash/fetch_stock.sh
@@ -287,7 +332,7 @@ lighting back afterwards):
 | Path | Contents |
 |---|---|
 | `drivers/led/sn32f2xx.c` (from the repository root, shared by all SN32 keyboards) | LED driver: dark while the flash is written |
-| `v2.c`, `v2.h` | Bluetooth control: profiles, pairing, battery, indicators (also with the backlight off), backlight timeout; lighting keys that save later and repeat when held; Caps Lock minimum hold; the bootloader on request over USB (VIA images: raw HID command `0x0B` followed by `BOOT`). `v2.h`: `k2_rgb_changed()` for keymaps |
+| `v2.c`, `v2.h` | Bluetooth control: profiles, pairing, battery, indicators (also with the backlight off), backlight timeout; lighting keys that save later and repeat when held; Caps Lock minimum hold; the bootloader on request over USB (VIA images: raw HID command `0x0B` followed by `BOOT`). `v2.h`: `k2_rgb_changed()` and `k2_apple_fn()` for keymaps |
 | `sleep.c` | Deep sleep on Bluetooth |
 | `config.h`, `rules.mk`, `info.json`, `halconf.h`, `mcuconf.h` | Board settings: Bluetooth module, SPI0, keycodes |
 | `ansi/`, `iso/` | Layouts and keymaps (`default`, `default_via`) |

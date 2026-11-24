@@ -10,7 +10,9 @@ image built for a K2 v2 RGB and reads its layout from its USB device
 descriptor. It then finds the keyboard (stock firmware, this QMK, or the ROM
 bootloader). The K2 and the K8 share the stock USB IDs, and the first K2 RGB
 (version 1) has different firmware, so on stock firmware it also checks the
-USB strings: a K2 v2 says "Keychron" / "Keychron K2". It refuses a layout or
+USB strings: a K2 v2 says "Keychron" / "Keychron K2". This QMK can take the
+stock IDs too (APPLE_FN_ENABLE, readme.md); it is told apart by its USB
+product name, "Keychron K2v2 RGB ANSI" (or ISO). It refuses a layout or
 model mismatch, then asks for confirmation. A keyboard on this firmware is
 asked over USB to enter the bootloader (needs hidapi: pip install hidapi, or
 run with uv run --with hidapi); without it, or on older firmware, press Fn+Esc.
@@ -43,6 +45,8 @@ LAYOUTS = {
 # JIS). The K2 v1 says "Keytron" or "USB DEVICE"; the K8 says "Keychron K8".
 STOCK_K2V2_STRINGS = ("Keychron", "Keychron K2")
 K2_NAME = "Keychron K2".encode("utf-16le")
+# This QMK's USB product name starts so (keyboard.json), on any USB IDs.
+QMK_NAME = "Keychron K2v2"
 # This firmware's VIA command for the bootloader (v2.c, via_command_kb).
 USB_BOOT_COMMAND = b"\x0bBOOT"
 
@@ -51,8 +55,15 @@ def fail(msg):
     sys.exit(f"error: {msg}")
 
 
+def firmware(ids, product):
+    """"QMK" or "stock" for a keyboard or image with these IDs and product name."""
+    if LAYOUTS[ids][0] == "QMK" or (product or "").startswith(QMK_NAME):
+        return "QMK"
+    return "stock"
+
+
 def check_image(path):
-    """The image's (VID, PID); exits unless it is a K2 v2 RGB image."""
+    """The image's (VID, PID) and firmware ("QMK", "stock"); exits unless it is a K2 v2 RGB image."""
     try:
         image = path.read_bytes()
     except OSError as e:
@@ -76,7 +87,7 @@ def check_image(path):
     for m in re.finditer(rb"\x12\x01..\x00\x00\x00.(..)(..)", image, re.S):
         ids = tuple(struct.unpack("<H", g)[0] for g in m.groups())
         if ids in LAYOUTS:
-            return ids
+            return ids, firmware(ids, QMK_NAME if QMK_NAME.encode("utf-16le") in image else None)
     fail("no Keychron K2 USB device descriptor in the image; is it a K2 v2 RGB firmware?")
 
 
@@ -119,7 +130,7 @@ def find_keyboard(devices):
 
 def check_model(ids, strings):
     """None if the keyboard is a K2 v2 RGB as far as USB tells, else why not."""
-    if ids == BOOTLOADER or LAYOUTS[ids][0] == "QMK":
+    if ids == BOOTLOADER or firmware(ids, strings[1]) == "QMK":
         return None
     if strings == STOCK_K2V2_STRINGS:
         return None
@@ -167,11 +178,10 @@ def request_bootloader(ids):
     return False
 
 
-def describe(ids):
+def describe(ids, kind):
     if ids == BOOTLOADER:
         return "ROM bootloader (0c45:7040)"
-    kind, layout = LAYOUTS[ids]
-    return f"{kind} firmware, {layout} ({ids[0]:04x}:{ids[1]:04x})"
+    return f"{kind} firmware, {LAYOUTS[ids][1]} ({ids[0]:04x}:{ids[1]:04x})"
 
 
 def main():
@@ -182,8 +192,8 @@ def main():
     ap.add_argument("--force", action="store_true", help="flash even if the layout or model checks fail")
     args = ap.parse_args()
 
-    image_ids = check_image(args.image)
-    print(f"image:    {args.image.name}: {describe(image_ids)}")
+    image_ids, image_kind = check_image(args.image)
+    print(f"image:    {args.image.name}: {describe(image_ids, image_kind)}")
 
     if not args.flasher.exists():
         fail(f"{args.flasher} not found; run keyboards/keychron/k8/flash/build_flasher.sh first")
@@ -192,7 +202,8 @@ def main():
     keyboard = find_keyboard(devices)
     if keyboard is None:
         fail("no Keychron K2 found; connect it by USB with the side switch on Cable")
-    print(f"keyboard: {describe(keyboard)}")
+    kind = None if keyboard == BOOTLOADER else firmware(keyboard, devices[keyboard][1])
+    print(f"keyboard: {describe(keyboard, kind)}")
 
     problem = check_model(keyboard, devices[keyboard])
     if problem:
@@ -216,7 +227,7 @@ def main():
         if answer.strip().lower() != "y":
             sys.exit("aborted")
 
-    if keyboard in LAYOUTS and LAYOUTS[keyboard][0] == "QMK":
+    if kind == "QMK":
         if request_bootloader(keyboard):
             print("asked the firmware for the bootloader over USB")
         else:
@@ -224,7 +235,7 @@ def main():
         if not wait_for(BOOTLOADER, 30):
             fail("the ROM bootloader did not appear")
         keyboard = BOOTLOADER
-        print(f"keyboard: {describe(keyboard)}")
+        print(f"keyboard: {describe(keyboard, None)}")
 
     if keyboard == BOOTLOADER:
         target = ["-v", "0c45/7040"]
@@ -242,7 +253,7 @@ def main():
     if proc.wait() != 0 or not any("FLASHING COMPLETED SUCCESSFULLY" in line for line in output):
         fail("flashing did not complete; the ROM bootloader sits outside the flash being written, reach it with the BOOT pad")
 
-    print(f"\nwaiting for {describe(image_ids)} ...")
+    print(f"\nwaiting for {describe(image_ids, image_kind)} ...")
     if wait_for(image_ids, 15):
         print("done: the keyboard restarted with the new firmware")
     else:

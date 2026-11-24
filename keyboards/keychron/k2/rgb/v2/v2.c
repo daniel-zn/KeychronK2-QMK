@@ -757,3 +757,27 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     return true;
 }
 #endif
+
+#ifdef APPLE_FN_ENABLE
+// Apple's fn key (APPLE_FN_ENABLE = yes). Over USB it rides in the keyboard
+// report's reserved byte, where the descriptor declares it (tmk_core/
+// protocol/usb_descriptor.c). Over Bluetooth it is the module's own fn
+// report: the module gets the reserved byte too, so it stays 0 there. (The
+// connection switch restarts the keyboard, so the mode never changes while
+// fn is held.)
+void k2_apple_fn(bool pressed) {
+    static bool held;
+    if (held == pressed) {
+        return;
+    }
+    held = pressed;
+#    ifdef BLUETOOTH_ENABLE
+    if (bt_mode) {
+        iton_bt_send_fn(pressed);
+        return;
+    }
+#    endif
+    keyboard_report->reserved = pressed;
+    send_keyboard_report();
+}
+#endif

@@ -47,6 +47,11 @@ for t in $TARGETS; do
     cp "$name.bin" "$OUT/"
 done
 
+# Not released: APPLE_FN_ENABLE (Apple's fn key, readme.md) compiles, under
+# its own name so the release images are not touched.
+make keychron/k2/rgb/v2/ansi:default_via APPLE_FN_ENABLE=yes TARGET=keychron_k2_rgb_v2_ansi_apple_fn_check
+rm -f keychron_k2_rgb_v2_ansi_apple_fn_check.bin
+
 # sha256sum on Linux, shasum on macOS; both print "<hash>  <name>".
 if command -v sha256sum >/dev/null; then sha256="sha256sum"; else sha256="shasum -a 256"; fi
 (cd "$OUT" && $sha256 ./*.bin | sed 's| \./| |' > SHA256SUMS)

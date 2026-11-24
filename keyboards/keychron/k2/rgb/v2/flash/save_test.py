@@ -15,7 +15,7 @@ import time
 
 import hid
 
-from via_test import PID, VID
+from via_test import via_interfaces
 
 RGB_MATRIX = 3
 BRIGHTNESS, EFFECT = 1, 2
@@ -25,9 +25,7 @@ def open_via(wait=20):
     """The VIA interface, once the keyboard answers on it."""
     deadline = time.time() + wait
     while time.time() < deadline:
-        for d in hid.enumerate(VID, PID):
-            if d["usage_page"] != 0xFF60 or d["usage"] != 0x61:
-                continue
+        for d in via_interfaces():
             h = hid.device()
             try:
                 h.open_path(d["path"])
