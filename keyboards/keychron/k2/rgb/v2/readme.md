@@ -75,7 +75,7 @@ What remains different from stock, all small:
 | Fits | VIA images use flash up to 0xE864 of 0xF7C0 (settings area above; Arm's macOS GCC 13.2.1 build), 200–216 bytes RAM free; the release script requires 128 |
 | Emulator tests | 61 checks pass, 0 fail, 1 known issue (the Caps Lock one above), see [Tests](#8-tests). Run on b2e5b43e34, before the lighting, Caps Lock and USB-bootloader changes in `v2.c`; not rerun since |
 | Flash script checks | Refuses K8 images, K2 v1 images, junk, layout mismatches, a stock keyboard that is not a K2 v2; tells this firmware on Apple's USB IDs from stock; asks for the bootloader over USB and falls back to Fn+Esc (28 checks in `flash/test_flash_k2.py`) |
-| Apple fn key | `APPLE_FN_ENABLE` builds (`release/build_all.sh` compiles it, not released); on a Mac: see below |
+| Apple fn key | `APPLE_FN_ENABLE` builds (`release/build_all.sh` compiles it, not released); on a real K2: see below |
 | Reproducible | A rebuild with the same compiler on the same day gives byte-identical images (VIA images hold a magic from the build date). Arm's macOS build of GCC 13.2.1 makes images about 450 bytes smaller than the Linux one, with the same free RAM |
 
 **On a real K2** (ANSI, stock firmware v1.07, Mac mini and MacBook, 2026-10-25). From the reflash with no key press on, the checks ran with a userspace keymap built on this repository's `v2.c` rather than the `default_via` image:
@@ -103,7 +103,8 @@ What remains different from stock, all small:
 | Fn+1/2/3 profile switching, Cable → BT → Cable | Not tried |
 | Backlight off after 5 min, deep sleep after 10 min, wake keystroke | Not tried |
 | Caps Lock light over Bluetooth | Not tried |
-| Apple fn key (`APPLE_FN_ENABLE`, Apple's USB IDs) seen by macOS, USB and Bluetooth | Not tried yet |
+| Apple fn key (`APPLE_FN_ENABLE`, 05ac:024f, a userspace keymap holding it on the Mac side's Fn and F keys), over USB | Pass (2026-11-29): flashed with `flash_k2.py` on Apple's IDs, VIA readback 384/384 keys; a key tester on macOS shows fn, tapping it does the Globe action, Globe shortcuts (fn+E/F/A), F row media keys and F1-F12 with Fn, the keyboard's own Fn keys (lighting) work, no stray Globe actions seen |
+| Apple fn key over Bluetooth; the Windows side on Apple's IDs; macOS's Keyboard Setup Assistant and modifier settings after the ID change | Not tried |
 | Back to stock | Not tried (and only v1.04 exists to go back to; see [Back to stock](#7-back-to-stock)) |
 
 It cannot brick the keyboard: the SN32F248B's bootloader is in ROM, so
